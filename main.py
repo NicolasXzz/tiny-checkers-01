@@ -1,8 +1,8 @@
-# Tiny checkers engine (MIT): deterministic 4 KB checkers engine for
-# make.fun's tiny-checkers-01-run-20261201. Day-1 skeleton: env client +
-# own move generator + 1-ply greedy choice. Day 2 adds fixed-node
-# alpha-beta search with capture quiescence. No clock, no randomness,
-# no model calls: the same position always gets the same move.
+# Tiny checkers engine (MIT): deterministic 4 KB engine for make.fun's
+# tiny-checkers-01-run-20261201. Day-1 skeleton: env client + own move
+# generator + 1-ply greedy choice. Day 2 adds fixed-node alpha-beta with
+# capture quiescence. No clock, no randomness, no model calls: the same
+# position always gets the same move.
 
 import json
 import os
@@ -41,19 +41,22 @@ def post(p, b):
         sys.exit(f"{p}: HTTP {e.code} {e.read().decode(errors='replace')}")
 
 
+def dirs(piece, side):
+    """Diagonal directions: kings all four, men forward only."""
+    if piece.isupper():
+        return ((-1, -1), (1, -1), (-1, 1), (1, 1))
+    if side == "b":
+        return ((-1, 1), (1, 1))
+    return ((-1, -1), (1, -1))
+
+
 def jumps(b, i, side, path):
     """All multi-jump continuations from square i; crowning ends the move."""
     out = []
     piece = b[i]
     king = piece.isupper()
     r, f = i // 4, (i % 4) * 2 + (i // 4) % 2
-    if king:
-        dirs = ((-1, -1), (1, -1), (-1, 1), (1, 1))
-    elif side == "b":
-        dirs = ((-1, 1), (1, 1))
-    else:
-        dirs = ((-1, -1), (1, -1))
-    for df, dr in dirs:
+    for df, dr in dirs(piece, side):
         lf, lr = f + 2 * df, r + 2 * dr
         if not (0 <= lf < 8 and 0 <= lr < 8):
             continue
@@ -81,15 +84,8 @@ def jumps(b, i, side, path):
 def steps(b, i, side):
     """Single-square non-capture moves from square i."""
     out = []
-    piece = b[i]
     r, f = i // 4, (i % 4) * 2 + (i // 4) % 2
-    if piece.isupper():
-        dirs = ((-1, -1), (1, -1), (-1, 1), (1, 1))
-    elif side == "b":
-        dirs = ((-1, 1), (1, 1))
-    else:
-        dirs = ((-1, -1), (1, -1))
-    for df, dr in dirs:
+    for df, dr in dirs(b[i], side):
         nf, nr = f + df, r + dr
         if 0 <= nf < 8 and 0 <= nr < 8 and b[idx(nf, nr)] == ".":
             out.append([i, idx(nf, nr)])
@@ -116,18 +112,16 @@ def choose(pos):
     parts = pos.split()
     b = list(parts[0])
     side = parts[1]
-    best = None
-    bestkey = None
-    for m in gen(b, side):
+
+    def key(m):
         p = [m[i:i + 2] for i in range(0, len(m), 2)]
         piece = b[at(p[0])]
         jump = len(p) - 1 if abs(int(p[1][1]) - int(p[0][1])) == 2 else 0
         far = "8" if side == "b" else "1"
         crowns = (not piece.isupper()) and p[-1][1] == far
-        key = (-jump, not crowns, piece.isupper(), m)
-        if bestkey is None or key < bestkey:
-            best, bestkey = m, key
-    return best
+        return (-jump, not crowns, piece.isupper(), m)
+
+    return min(gen(b, side), key=key)
 
 
 def main():
